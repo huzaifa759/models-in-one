@@ -1,0 +1,40 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}models_in_one{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+    <div class="layout">
+        {# Shared sidebar — add a new <li> here whenever you create a new ML app #}
+        <aside class="sidebar">
+            <div class="sidebar-brand">models_in_one</div>
+            <ul class="sidebar-nav">
+                <li>
+                    <a href="{% url 'dashboard:home' %}"
+                       class="{% if request.resolver_match.app_name == 'dashboard' %}active{% endif %}">
+                        Home
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'revenue_prediction:upload' %}"
+                       class="{% if request.resolver_match.app_name == 'revenue_prediction' %}active{% endif %}">
+                        Revenue Prediction
+                    </a>
+                </li>
+                <li>
+                    {# Placeholder — wire this up when you create the image_number_extraction app #}
+                    <a href="#">Image Number Extraction</a>
+                </li>
+            </ul>
+        </aside>
+
+        <main class="main">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</body>
+</html>

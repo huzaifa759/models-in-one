@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Revenue Prediction — models_in_one{% endblock %}
+
+{% block content %}
+<h1>Revenue Prediction</h1>
+<p class="subtitle">Upload a CSV with <code>month</code> and <code>revenue $</code> columns to forecast the next 3 months using seasonal linear regression.</p>
+
+<form class="upload-form" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Upload</button>
+</form>
+
+{% if upload_info %}
+<section class="info-box">
+    <h2>Upload summary</h2>
+    <p><strong>Filename:</strong> {{ upload_info.filename }}</p>
+    <p><strong>Number of rows:</strong> {{ upload_info.row_count }}</p>
+</section>
+{% endif %}
+
+{% if prediction_results %}
+<section class="chart-box">
+    <h2>Revenue chart</h2>
+    <p class="results-note">Black = actual revenue. Blue = model fit. Orange dashed = forecast.</p>
+    <div class="chart-container">
+        <canvas id="revenue-chart"></canvas>
+    </div>
+</section>
+{% endif %}
+
+<section class="results-box">
+    <h2>Predicted revenue</h2>
+
+    {% if prediction_results %}
+    <p class="results-note">Uses month, quarter, and time trend to predict the next 3 months.</p>
+
+    <table class="predictions-table">
+        <thead>
+            <tr>
+                <th>Month</th>
+                <th>Predicted revenue</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in prediction_results.predictions %}
+            <tr>
+                <td>{{ row.month }}</td>
+                <td>
+                    {% if row.predicted_revenue is not None %}
+                        ${{ row.predicted_revenue|floatformat:2 }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% if prediction_results.rmse is not None %}
+    <p class="mse-note">
+        <strong>RMSE (hold-out):</strong> {{ prediction_results.rmse|floatformat:2 }}
+    </p>
+    {% endif %}
+    {% else %}
+    <p class="placeholder-text">Upload a CSV to see predictions here.</p>
+    {% endif %}
+</section>
+
+{% if prediction_results %}
+{{ prediction_results.chart|json_script:"chart-data" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="{% static 'js/revenue_chart.js' %}"></script>
+{% endif %}
+{% endblock %}

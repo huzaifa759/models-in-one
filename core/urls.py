@@ -1,0 +1,15 @@
+"""
+URL configuration for core project.
+
+Each ML feature lives in its own app and is included under a path prefix.
+"""
+from django.contrib import admin
+from django.urls import include, path
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    # Landing page → /
+    path("", include("dashboard.urls")),
+    # Revenue prediction feature → /revenue/
+    path("revenue/", include("revenue_prediction.urls")),
+]
