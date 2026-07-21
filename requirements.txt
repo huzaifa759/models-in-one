@@ -1,0 +1,8 @@
+django>=6.0
+pandas
+prophet
+scikit-learn
+pillow
+opencv-python-headless
+easyocr
+numpy

@@ -25,7 +25,12 @@ SECRET_KEY = 'django-insecure-wy1gl8s2jqf3awq$xw&ow(o^s+*6i=@n2#)24#j!wurvr1)6li
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['*']
+
+# localtunnel serves over HTTPS; Django requires trusted origins for POST/CSRF
+CSRF_TRUSTED_ORIGINS = [
+    'https://*.loca.lt',
+]
 
 
 # Application definition
@@ -40,6 +45,7 @@ INSTALLED_APPS = [
     # Project apps
     'dashboard',
     'revenue_prediction',
+    'image_processing',
 ]
 
 MIDDLEWARE = [

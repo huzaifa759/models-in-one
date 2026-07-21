@@ -26,8 +26,10 @@
                     </a>
                 </li>
                 <li>
-                    {# Placeholder — wire this up when you create the image_number_extraction app #}
-                    <a href="#">Image Number Extraction</a>
+                    <a href="{% url 'image_processing:upload' %}"
+                       class="{% if request.resolver_match.app_name == 'image_processing' %}active{% endif %}">
+                        Image Processing
+                    </a>
                 </li>
             </ul>
         </aside>
