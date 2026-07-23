@@ -1,11 +1,28 @@
 import logging
+import os
+
+# Paddle 3.x on Windows: disable OneDNN to avoid fused_conv2d runtime errors
+os.environ["FLAGS_use_mkldnn"] = "0"
+os.environ["FLAGS_enable_onednn"] = "0"
+os.environ["FLAGS_use_onednn"] = "0"
 
 import cv2
-import easyocr
 import numpy as np
 from PIL import Image, ImageOps
 
-for logger_name in ("easyocr", "torch"):
+# imgaug (PaddleOCR dependency) expects np.sctypes, removed in NumPy 2.x
+if not hasattr(np, "sctypes"):
+    np.sctypes = {
+        "float": [np.float16, np.float32, np.float64],
+        "complex": [np.complex64, np.complex128],
+        "int": [np.int8, np.int16, np.int32, np.int64],
+        "uint": [np.uint8, np.uint16, np.uint32, np.uint64],
+        "others": [bool, object, str, bytes],
+    }
+
+from paddleocr import PaddleOCR
+
+for logger_name in ("ppocr", "paddle"):
     logging.getLogger(logger_name).setLevel(logging.ERROR)
 
 _reader = None
@@ -14,7 +31,17 @@ _reader = None
 def _get_reader():
     global _reader
     if _reader is None:
-        _reader = easyocr.Reader(["en"], gpu=False, verbose=False)
+        _reader = PaddleOCR(
+            use_angle_cls=True,
+            lang="en",
+            use_gpu=False,
+            show_log=False,
+            enable_mkldnn=False,
+            ir_optim=False,
+            ocr_version="PP-OCRv4",
+            det_limit_side_len=1920,
+            rec_batch_num=6,
+        )
     return _reader
 
 
@@ -70,19 +97,36 @@ def _extract_dominant_colors(img, k=5):
 
 
 def _preprocess_for_ocr(bgr):
-    """Enhance page photos for better OCR."""
+    """Enhance page photos for handwriting/print OCR. Returns (image, scale)."""
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-    enhanced = clahe.apply(gray)
-    denoised = cv2.fastNlMeansDenoising(enhanced, h=10)
-    return cv2.cvtColor(denoised, cv2.COLOR_GRAY2BGR)
+    scale = 1.0
+    min_dim = min(gray.shape)
+    if min_dim < 1400:
+        scale = 1400 / min_dim
+        gray = cv2.resize(
+            gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC
+        )
+
+    filtered = cv2.bilateralFilter(gray, 9, 75, 75)
+    clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8))
+    enhanced = clahe.apply(filtered)
+
+    kernel = np.array([[0, -1, 0], [-1, 5, -1], [0, -1, 0]])
+    sharpened = cv2.filter2D(enhanced, -1, kernel)
+    return cv2.cvtColor(sharpened, cv2.COLOR_GRAY2BGR), scale
 
 
 def _bbox_from_polygon(polygon):
-    """Convert EasyOCR polygon to [x1, y1, x2, y2]."""
+    """Convert OCR polygon to [x1, y1, x2, y2]."""
     xs = [p[0] for p in polygon]
     ys = [p[1] for p in polygon]
     return [int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys))]
+
+
+def _scale_bbox(bbox, scale):
+    if scale == 1.0:
+        return bbox
+    return [int(round(coord / scale)) for coord in bbox]
 
 
 def _ink_color(bgr, bbox):
@@ -158,26 +202,26 @@ def _group_into_lines(words, y_tolerance_ratio=0.55):
     return lines
 
 
-def _run_ocr(bgr):
+def _run_ocr(bgr, scale):
     reader = _get_reader()
-    results = reader.readtext(
-        bgr,
-        paragraph=False,
-        mag_ratio=1.8,
-        contrast_ths=0.1,
-        adjust_contrast=0.7,
-    )
+    results = reader.ocr(bgr, cls=True)
+    if not results or not results[0]:
+        return []
 
     words = []
-    for polygon, text, confidence in results:
+    for item in results[0]:
+        if not item or len(item) < 2:
+            continue
+        polygon, (text, confidence) = item
         cleaned = text.strip()
         if not cleaned:
             continue
+        bbox = _scale_bbox(_bbox_from_polygon(polygon), scale)
         words.append(
             {
                 "text": cleaned,
                 "confidence": round(float(confidence), 2),
-                "bbox": _bbox_from_polygon(polygon),
+                "bbox": bbox,
             }
         )
     return words
@@ -262,8 +306,8 @@ def analyze_image(image_file):
     metadata = _extract_metadata(img)
     metadata["dominant_colors"] = _extract_dominant_colors(img)
 
-    ocr_input = _preprocess_for_ocr(bgr)
-    words = _run_ocr(ocr_input)
+    ocr_input, scale = _preprocess_for_ocr(bgr)
+    words = _run_ocr(ocr_input, scale)
     text_blocks = _group_into_lines(words)
 
     for block in text_blocks:
