@@ -1,5 +1,9 @@
+import base64
+import io
 import logging
 import os
+import re
+from operator import add, mul, sub, truediv
 
 # Paddle 3.x on Windows: disable OneDNN to avoid fused_conv2d runtime errors
 os.environ["FLAGS_use_mkldnn"] = "0"
@@ -27,6 +31,21 @@ for logger_name in ("ppocr", "paddle"):
 
 _reader = None
 
+MAX_IMAGE_SIDE = 1600
+PREVIEW_MAX_SIDE = 480
+PREVIEW_JPEG_QUALITY = 60
+MATH_CONFIDENCE_MIN = 0.6
+OCR_WORD_CONFIDENCE_MIN = 0.45
+INK_RATIO_MIN = 0.025
+PHANTOM_DIGITS_INK_MIN = 0.06
+PHANTOM_DIGITS_CONFIDENCE = 0.82
+_OPS = {
+    "+": (1, add),
+    "-": (1, sub),
+    "*": (2, mul),
+    "/": (2, truediv),
+}
+
 
 def _get_reader():
     global _reader
@@ -46,12 +65,24 @@ def _get_reader():
 
 
 def _load_image(image_file):
-    """Open image and fix phone EXIF rotation."""
+    """Open image, fix EXIF rotation, and cap size for large phone photos."""
     img = Image.open(image_file)
+    img.draft("RGB", (MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
     img = ImageOps.exif_transpose(img)
     if img.mode != "RGB":
         img = img.convert("RGB")
+    img.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE), Image.Resampling.LANCZOS)
     return img
+
+
+def _preview_data_url(img):
+    """Small JPEG for browser preview/overlay (avoids mobile OOM)."""
+    preview = img.copy()
+    preview.thumbnail((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE), Image.Resampling.LANCZOS)
+    buffer = io.BytesIO()
+    preview.save(buffer, format="JPEG", quality=PREVIEW_JPEG_QUALITY, optimize=True)
+    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+    return f"data:image/jpeg;base64,{encoded}"
 
 
 def _pil_to_bgr(img):
@@ -129,6 +160,55 @@ def _scale_bbox(bbox, scale):
     return [int(round(coord / scale)) for coord in bbox]
 
 
+def _ink_ratio(bgr, bbox):
+    """Fraction of bbox pixels that look like ink (dark strokes vs paper)."""
+    x1, y1, x2, y2 = bbox
+    h, w = bgr.shape[:2]
+    x1, y1 = max(0, x1), max(0, y1)
+    x2, y2 = min(w, x2), min(h, y2)
+    if x2 <= x1 or y2 <= y1:
+        return 0.0
+
+    region = bgr[y1:y2, x1:x2]
+    gray = cv2.cvtColor(region, cv2.COLOR_BGR2GRAY)
+    threshold = min(200, float(np.percentile(gray, 45)))
+    return float(np.mean(gray < threshold))
+
+
+def _should_drop_phantom_word(confidence, ink_ratio, text):
+    """
+    Drop OCR reads with little real ink — common on blank paper, bleed-through,
+    or grain amplified by CLAHE/sharpen (e.g. phantom '920' on an empty area).
+    """
+    compact = re.sub(r"\s+", "", text or "")
+    if not compact:
+        return True
+    if confidence < OCR_WORD_CONFIDENCE_MIN:
+        return True
+
+    digits_only = bool(re.fullmatch(r"[\d.,]+", compact))
+    if digits_only and len(compact) >= 2:
+        if ink_ratio < PHANTOM_DIGITS_INK_MIN:
+            return True
+        if ink_ratio < 0.10 and confidence < PHANTOM_DIGITS_CONFIDENCE:
+            return True
+
+    if ink_ratio < INK_RATIO_MIN and confidence < 0.72:
+        return True
+    return False
+
+
+def _filter_phantom_words(words, bgr):
+    """Remove low-confidence OCR hits that lack enough ink in the image region."""
+    kept = []
+    for word in words:
+        ink = _ink_ratio(bgr, word["bbox"])
+        if _should_drop_phantom_word(word["confidence"], ink, word["text"]):
+            continue
+        kept.append(word)
+    return kept
+
+
 def _ink_color(bgr, bbox):
     """Sample ink color from a text region, ignoring paper background."""
     x1, y1, x2, y2 = bbox
@@ -152,8 +232,8 @@ def _ink_color(bgr, bbox):
     return _bgr_to_hex(median)
 
 
-def _group_into_lines(words, y_tolerance_ratio=0.55):
-    """Merge word-level OCR results into one block per text line."""
+def _group_word_lines(words, y_tolerance_ratio=0.55):
+    """Group OCR words into left-to-right line lists by y proximity."""
     if not words:
         return []
 
@@ -181,9 +261,15 @@ def _group_into_lines(words, y_tolerance_ratio=0.55):
             heights = [item["height"]]
     line_groups.append(current)
 
-    lines = []
     for group in line_groups:
         group.sort(key=lambda w: w["bbox"][0])
+    return line_groups
+
+
+def _group_into_lines(words, y_tolerance_ratio=0.55):
+    """Merge word-level OCR results into one block per text line."""
+    lines = []
+    for group in _group_word_lines(words, y_tolerance_ratio):
         text = " ".join(w["text"] for w in group if w["text"]).strip()
         if not text:
             continue
@@ -200,6 +286,254 @@ def _group_into_lines(words, y_tolerance_ratio=0.55):
             }
         )
     return lines
+
+
+def _is_math_line(text):
+    """True if text looks like an arithmetic expression or equation."""
+    if not text:
+        return False
+    compact = re.sub(r"\s+", "", text)
+    if not re.search(r"\d", compact):
+        return False
+    if not re.search(r"[+\-*/×÷xX=]", compact):
+        return False
+    non_math = re.sub(r"[\d+\-*/×÷xX().,=?¿]", "", compact)
+    return len(non_math) <= max(1, len(compact) // 4)
+
+
+def _assemble_math_expression(words_in_line):
+    """Join OCR words left-to-right without spaces for math parsing."""
+    ordered = sorted(words_in_line, key=lambda w: w["bbox"][0])
+    return "".join(w["text"] for w in ordered if w.get("text"))
+
+
+def _normalize_math_text(raw):
+    """Fix common OCR/handwriting operator and digit confusions."""
+    text = re.sub(r"\s+", "", (raw or "").strip())
+    text = (
+        text.replace("×", "*")
+        .replace("÷", "/")
+        .replace("·", "*")
+        .replace("−", "-")
+    )
+    text = re.sub(r"(?<=[\d)])[xX](?=[\d(])", "*", text)
+    text = re.sub(r"(?<=[\d+\-*/(.=])[Oo](?=[\d+\-*/).=]|$)", "0", text)
+    text = re.sub(r"^[Oo](?=[\d.])", "0", text)
+    text = re.sub(r"(?<=[\d.])[Oo](?=$|[+\-*/)=.])", "0", text)
+    text = re.sub(r"(?<=[\d+\-*/(.=])[lI](?=[\d+\-*/).=]|$)", "1", text)
+    text = re.sub(r"^[lI](?=[\d.])", "1", text)
+    text = re.sub(r"(?<=[\d.])[lI](?=$|[+\-*/)=.])", "1", text)
+    return text
+
+
+def _tokenize_expression(expr):
+    """Tokenize a normalized arithmetic expression (numbers, ops, parens)."""
+    tokens = []
+    i = 0
+    n = len(expr)
+    while i < n:
+        ch = expr[i]
+        if ch.isspace():
+            i += 1
+            continue
+        if ch in "+-*/()":
+            tokens.append(ch)
+            i += 1
+            continue
+        if ch.isdigit() or ch == ".":
+            j = i + 1
+            while j < n and (expr[j].isdigit() or expr[j] == "."):
+                j += 1
+            tokens.append(expr[i:j])
+            i = j
+            continue
+        raise ValueError(f"Unexpected character: {ch}")
+    return tokens
+
+
+def _apply_unary_minuses(tokens):
+    """Turn unary minus into a signed number or explicit 0 - operand."""
+    result = []
+    prev = None
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok == "-" and (prev is None or prev in "+-*/("):
+            if i + 1 < len(tokens) and re.fullmatch(r"\d+(\.\d+)?", tokens[i + 1]):
+                result.append("-" + tokens[i + 1])
+                i += 2
+                prev = result[-1]
+                continue
+            result.extend(["0", "-"])
+            prev = "-"
+            i += 1
+            continue
+        result.append(tok)
+        prev = tok
+        i += 1
+    return result
+
+
+def _to_rpn(tokens):
+    """Shunting-yard: infix tokens -> reverse Polish notation."""
+    output = []
+    stack = []
+    for tok in tokens:
+        if re.fullmatch(r"-?\d+(\.\d+)?", tok):
+            output.append(tok)
+        elif tok in _OPS:
+            while (
+                stack
+                and stack[-1] in _OPS
+                and _OPS[stack[-1]][0] >= _OPS[tok][0]
+            ):
+                output.append(stack.pop())
+            stack.append(tok)
+        elif tok == "(":
+            stack.append(tok)
+        elif tok == ")":
+            while stack and stack[-1] != "(":
+                output.append(stack.pop())
+            if not stack:
+                raise ValueError("Mismatched parentheses")
+            stack.pop()
+        else:
+            raise ValueError(f"Invalid token: {tok}")
+    while stack:
+        top = stack.pop()
+        if top in "()":
+            raise ValueError("Mismatched parentheses")
+        output.append(top)
+    return output
+
+
+def _eval_rpn(rpn):
+    stack = []
+    for tok in rpn:
+        if tok in _OPS:
+            if len(stack) < 2:
+                raise ValueError("Invalid expression")
+            right = stack.pop()
+            left = stack.pop()
+            if tok == "/" and right == 0:
+                raise ZeroDivisionError("Division by zero")
+            stack.append(_OPS[tok][1](left, right))
+        else:
+            stack.append(float(tok))
+    if len(stack) != 1:
+        raise ValueError("Invalid expression")
+    return stack[0]
+
+
+def _format_math_result(value):
+    if isinstance(value, float) and value.is_integer() and abs(value) < 1e15:
+        return int(value)
+    if isinstance(value, float):
+        return round(value, 10)
+    return value
+
+
+def _evaluate_expression(expr):
+    """
+    Safely evaluate an arithmetic expression with BODMAS precedence.
+    Supports +, -, *, /, parentheses, decimals, unary minus, and '=?' format.
+    """
+    original = (expr or "").strip()
+    normalized = _normalize_math_text(original)
+    if not normalized:
+        return {
+            "expression": original,
+            "normalized": "",
+            "result": None,
+            "error": "Invalid expression",
+        }
+
+    left_side = normalized
+    if "=" in normalized:
+        left_side = normalized.split("=", 1)[0]
+        left_side = left_side.replace("?", "").replace("¿", "")
+    left_side = left_side.replace("?", "").replace("¿", "")
+
+    if not left_side or not re.search(r"\d", left_side):
+        return {
+            "expression": original,
+            "normalized": left_side,
+            "result": None,
+            "error": "Invalid expression",
+        }
+
+    try:
+        tokens = _tokenize_expression(left_side)
+        tokens = _apply_unary_minuses(tokens)
+        if not tokens:
+            raise ValueError("Empty expression")
+        result = _format_math_result(_eval_rpn(_to_rpn(tokens)))
+        return {
+            "expression": original,
+            "normalized": left_side,
+            "result": result,
+            "error": None,
+        }
+    except ZeroDivisionError:
+        return {
+            "expression": original,
+            "normalized": left_side,
+            "result": None,
+            "error": "Division by zero",
+        }
+    except (ValueError, TypeError, IndexError):
+        return {
+            "expression": original,
+            "normalized": left_side,
+            "result": None,
+            "error": "Invalid expression",
+        }
+
+
+def _extract_equations(words):
+    """Detect math lines from OCR words and evaluate them."""
+    equations = []
+    for group in _group_word_lines(words):
+        line_text = " ".join(w["text"] for w in group if w.get("text")).strip()
+        assembled = _assemble_math_expression(group)
+        candidate = assembled or line_text
+        if not _is_math_line(candidate) and not _is_math_line(line_text):
+            continue
+
+        confidence = round(
+            sum(w["confidence"] for w in group) / len(group), 2
+        )
+        x1 = min(w["bbox"][0] for w in group)
+        y1 = min(w["bbox"][1] for w in group)
+        x2 = max(w["bbox"][2] for w in group)
+        y2 = max(w["bbox"][3] for w in group)
+        bbox = [x1, y1, x2, y2]
+
+        if confidence < MATH_CONFIDENCE_MIN:
+            equations.append(
+                {
+                    "line_text": line_text,
+                    "expression": _normalize_math_text(candidate),
+                    "result": None,
+                    "confidence": confidence,
+                    "bbox": bbox,
+                    "error": "Low OCR confidence",
+                }
+            )
+            continue
+
+        evaluated = _evaluate_expression(candidate)
+        equations.append(
+            {
+                "line_text": line_text,
+                "expression": evaluated["normalized"] or evaluated["expression"],
+                "result": evaluated["result"],
+                "confidence": confidence,
+                "bbox": bbox,
+                "error": evaluated["error"],
+            }
+        )
+    return equations
 
 
 def _run_ocr(bgr, scale):
@@ -298,27 +632,41 @@ def _detect_shapes(bgr):
     return shapes[:20]
 
 
+def _bbox_size(bbox):
+    return bbox[2] - bbox[0], bbox[3] - bbox[1]
+
+
 def analyze_image(image_file):
     """Analyze an uploaded image and return JSON-serializable results."""
     img = _load_image(image_file)
+    preview_data_url = _preview_data_url(img)
     bgr = _pil_to_bgr(img)
 
     metadata = _extract_metadata(img)
     metadata["dominant_colors"] = _extract_dominant_colors(img)
 
     ocr_input, scale = _preprocess_for_ocr(bgr)
-    words = _run_ocr(ocr_input, scale)
+    words = _filter_phantom_words(_run_ocr(ocr_input, scale), bgr)
     text_blocks = _group_into_lines(words)
 
     for block in text_blocks:
         block["color"] = _ink_color(bgr, block["bbox"])
+        block["bbox_w"], block["bbox_h"] = _bbox_size(block["bbox"])
 
     full_text = "\n".join(block["text"] for block in text_blocks)
     shapes = _detect_shapes(bgr)
+    for shape in shapes:
+        shape["bbox_w"], shape["bbox_h"] = _bbox_size(shape["bbox"])
+
+    equations = _extract_equations(words)
+    for eq in equations:
+        eq["bbox_w"], eq["bbox_h"] = _bbox_size(eq["bbox"])
 
     return {
         "image": metadata,
         "text_blocks": text_blocks,
         "shapes": shapes,
+        "equations": equations,
         "full_text": full_text,
+        "preview_data_url": preview_data_url,
     }

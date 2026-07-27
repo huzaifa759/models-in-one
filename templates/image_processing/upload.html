@@ -5,7 +5,7 @@
 
 {% block content %}
 <h1>Image Processing</h1>
-<p class="subtitle">Capture or upload a photo of a page to extract text, colors, dimensions, and shapes.</p>
+<p class="subtitle">Capture or upload a photo of a page to extract text, colors, shapes, and solve arithmetic equations (BODMAS).</p>
 
 <form class="upload-form image-upload-form" method="post" enctype="multipart/form-data">
     {% csrf_token %}
@@ -17,7 +17,6 @@
     </ul>
     {% endif %}
 
-    <label for="{{ form.image_file.id_for_label }}">{{ form.image_file.label }}</label>
     {% if form.image_file.errors %}
     <ul class="errorlist">
         {% for error in form.image_file.errors %}
@@ -25,22 +24,30 @@
         {% endfor %}
     </ul>
     {% endif %}
+
+    <div class="camera-panel">
+        <video id="camera-preview" class="camera-preview" playsinline muted autoplay hidden></video>
+        <canvas id="capture-canvas" hidden></canvas>
+        <img id="shot-preview" class="shot-preview" alt="Captured preview" hidden>
+        <p id="camera-status" class="help-text">On Android, use <strong>Take photo</strong> — do not use the system camera picker (it can crash with low memory).</p>
+        <div class="camera-actions">
+            <button type="button" id="btn-open-camera" class="camera-btn">Take photo</button>
+            <button type="button" id="btn-snap" class="camera-btn primary" hidden>Capture</button>
+            <button type="button" id="btn-retake" class="camera-btn" hidden>Retake</button>
+            <button type="button" id="btn-close-camera" class="camera-btn" hidden>Close camera</button>
+            <label for="{{ form.image_file.id_for_label }}" class="camera-btn gallery-label">Choose from gallery</label>
+        </div>
+    </div>
+
     <input type="file"
            name="image_file"
            id="{{ form.image_file.id_for_label }}"
            accept="image/*"
-           capture="environment"
-           class="image-file-input">
-  {% if form.image_file.help_text %}
-    <p class="help-text">{{ form.image_file.help_text }}</p>
-    {% endif %}
+           class="image-file-input visually-hidden">
 
-    <div id="image-preview-wrap" class="image-preview-wrap"{% if not image_data_url %} hidden{% endif %}>
-        <p class="preview-label">Preview</p>
-        <img id="image-preview" class="image-preview" alt="Selected image preview"{% if image_data_url %} src="{{ image_data_url }}"{% endif %}>
-    </div>
+    <p id="file-selected-info" class="file-selected-info" hidden></p>
 
-    <button type="submit" class="submit-btn">Analyze image</button>
+    <button type="submit" class="submit-btn" id="analyze-btn" disabled>Analyze image</button>
 </form>
 
 {% if upload_info %}
@@ -73,6 +80,40 @@
     <textarea class="full-text-block" readonly>{{ analysis_results.full_text }}</textarea>
     {% else %}
     <p class="placeholder-text">No text detected in this image.</p>
+    {% endif %}
+</section>
+
+<section class="results-box table-scroll">
+    <h2>Detected equations</h2>
+    {% if analysis_results.equations %}
+    <table class="predictions-table equations-table">
+        <thead>
+            <tr>
+                <th>Line</th>
+                <th>Expression</th>
+                <th>Result</th>
+                <th>Confidence</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for eq in analysis_results.equations %}
+            <tr class="{% if eq.error %}equation-error{% else %}equation-ok{% endif %}">
+                <td>{{ eq.line_text }}</td>
+                <td><code>{{ eq.expression }}</code></td>
+                <td>
+                    {% if eq.error %}
+                    <span class="equation-error-text">{{ eq.error }}</span>
+                    {% else %}
+                    <strong class="equation-result">{{ eq.result }}</strong>
+                    {% endif %}
+                </td>
+                <td>{{ eq.confidence }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="placeholder-text">No arithmetic equations detected in this image.</p>
     {% endif %}
 </section>
 
@@ -134,21 +175,53 @@
 
 <section class="chart-box overlay-box">
     <h2>Detection overlay</h2>
-    <p class="results-note">Blue boxes = text lines. Orange outlines = detected shapes.</p>
-    <div class="overlay-container">
-        <canvas id="analysis-overlay"></canvas>
+    <p class="results-note">Blue = text lines. Orange = shapes. Green = equations.</p>
+    <div class="overlay-stack">
+        <img src="{{ preview_data_url }}"
+             alt="Analysis preview"
+             class="overlay-image"
+             loading="lazy"
+             decoding="async">
+        <svg class="overlay-svg"
+             viewBox="0 0 {{ analysis_results.image.width }} {{ analysis_results.image.height }}"
+             preserveAspectRatio="xMidYMid meet"
+             aria-hidden="true">
+            {% for shape in analysis_results.shapes %}
+            <rect x="{{ shape.bbox.0 }}"
+                  y="{{ shape.bbox.1 }}"
+                  width="{{ shape.bbox_w }}"
+                  height="{{ shape.bbox_h }}"
+                  fill="none"
+                  stroke="#e67e22"
+                  stroke-width="3" />
+            {% endfor %}
+            {% for block in analysis_results.text_blocks %}
+            <rect x="{{ block.bbox.0 }}"
+                  y="{{ block.bbox.1 }}"
+                  width="{{ block.bbox_w }}"
+                  height="{{ block.bbox_h }}"
+                  fill="none"
+                  stroke="#2980b9"
+                  stroke-width="3" />
+            {% endfor %}
+            {% for eq in analysis_results.equations %}
+            <rect x="{{ eq.bbox.0 }}"
+                  y="{{ eq.bbox.1 }}"
+                  width="{{ eq.bbox_w }}"
+                  height="{{ eq.bbox_h }}"
+                  fill="none"
+                  stroke="#27ae60"
+                  stroke-width="4" />
+            {% endfor %}
+        </svg>
     </div>
 </section>
-
-{{ analysis_results|json_script:"analysis-data" }}
-{% if image_data_url %}
-{{ image_data_url|json_script:"image-data-url" }}
-{% endif %}
-<script src="{% static 'js/image_analysis.js' %}"></script>
 {% else %}
 <section class="results-box">
     <h2>Results</h2>
     <p class="placeholder-text">Capture or upload an image to see analysis here.</p>
 </section>
 {% endif %}
+
+<script src="{% static 'js/image_analysis.js' %}?v=6"></script>
 {% endblock %}

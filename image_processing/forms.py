@@ -6,18 +6,21 @@ MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
 
 class ImageUploadForm(forms.Form):
     image_file = forms.FileField(
-        label="Capture or upload an image",
-        help_text="Take a photo of a page or choose an image file (max 10 MB).",
+        label="Image",
+        help_text="Use Take photo (recommended on phone) or Choose from gallery.",
+        required=False,
         widget=forms.FileInput(
             attrs={
                 "accept": "image/*",
-                "capture": "environment",
+                "class": "image-file-input",
             }
         ),
     )
 
     def clean_image_file(self):
-        uploaded = self.cleaned_data["image_file"]
+        uploaded = self.cleaned_data.get("image_file")
+        if not uploaded:
+            raise forms.ValidationError("Please take a photo or choose an image.")
         name = uploaded.name.lower()
         if not any(name.endswith(ext) for ext in ALLOWED_EXTENSIONS):
             raise forms.ValidationError(
