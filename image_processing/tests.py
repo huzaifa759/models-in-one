@@ -17,6 +17,18 @@ class NormalizeMathTextTests(SimpleTestCase):
 
     def test_divide_symbol(self):
         self.assertEqual(_normalize_math_text("12 ÷ 3"), "12/3")
+        self.assertEqual(_normalize_math_text("12➗3"), "12/3")
+
+    def test_divide_symbol_evaluates(self):
+        result = _evaluate_expression("12 ÷ 3 = ?")
+        self.assertIsNone(result["error"])
+        self.assertEqual(result["result"], 4)
+        self.assertEqual(result["normalized"], "12/3")
+
+    def test_handwritten_divide_no_spaces(self):
+        result = _evaluate_expression("20÷4=")
+        self.assertIsNone(result["error"])
+        self.assertEqual(result["result"], 5)
 
     def test_collapse_spaces(self):
         self.assertEqual(_normalize_math_text("3 + 5"), "3+5")
@@ -29,6 +41,7 @@ class IsMathLineTests(SimpleTestCase):
     def test_accepts_equations(self):
         self.assertTrue(_is_math_line("12 + 3 x 4 = ?"))
         self.assertTrue(_is_math_line("(2+3)*4"))
+        self.assertTrue(_is_math_line("12 ÷ 3 ="))
 
     def test_rejects_prose(self):
         self.assertFalse(_is_math_line("Hello world"))

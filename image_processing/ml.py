@@ -288,6 +288,10 @@ def _group_into_lines(words, y_tolerance_ratio=0.55):
     return lines
 
 
+_DIVISION_CHARS = ("÷", "∕", "⁄", "／", "➗")
+_MULTIPLY_CHARS = ("×", "✕", "✖")
+
+
 def _is_math_line(text):
     """True if text looks like an arithmetic expression or equation."""
     if not text:
@@ -295,9 +299,11 @@ def _is_math_line(text):
     compact = re.sub(r"\s+", "", text)
     if not re.search(r"\d", compact):
         return False
-    if not re.search(r"[+\-*/×÷xX=]", compact):
+    if not re.search(r"[+\-*/×÷xX=∕⁄／➗]", compact):
         return False
-    non_math = re.sub(r"[\d+\-*/×÷xX().,=?¿]", "", compact)
+    if re.search(r"\d:\d", compact):
+        return True
+    non_math = re.sub(r"[\d+\-*/×÷xX().,=?¿∕⁄／➗]", "", compact)
     return len(non_math) <= max(1, len(compact) // 4)
 
 
@@ -310,13 +316,13 @@ def _assemble_math_expression(words_in_line):
 def _normalize_math_text(raw):
     """Fix common OCR/handwriting operator and digit confusions."""
     text = re.sub(r"\s+", "", (raw or "").strip())
-    text = (
-        text.replace("×", "*")
-        .replace("÷", "/")
-        .replace("·", "*")
-        .replace("−", "-")
-    )
+    for ch in _MULTIPLY_CHARS:
+        text = text.replace(ch, "*")
+    for ch in _DIVISION_CHARS:
+        text = text.replace(ch, "/")
+    text = text.replace("·", "*").replace("−", "-")
     text = re.sub(r"(?<=[\d)])[xX](?=[\d(])", "*", text)
+    text = re.sub(r"(?<=[\d)]):(?=[\d(])", "/", text)
     text = re.sub(r"(?<=[\d+\-*/(.=])[Oo](?=[\d+\-*/).=]|$)", "0", text)
     text = re.sub(r"^[Oo](?=[\d.])", "0", text)
     text = re.sub(r"(?<=[\d.])[Oo](?=$|[+\-*/)=.])", "0", text)
@@ -338,6 +344,14 @@ def _tokenize_expression(expr):
             continue
         if ch in "+-*/()":
             tokens.append(ch)
+            i += 1
+            continue
+        if ch in _DIVISION_CHARS:
+            tokens.append("/")
+            i += 1
+            continue
+        if ch in _MULTIPLY_CHARS:
+            tokens.append("*")
             i += 1
             continue
         if ch.isdigit() or ch == ".":
