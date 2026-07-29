@@ -24,11 +24,6 @@ if not hasattr(np, "sctypes"):
         "others": [bool, object, str, bytes],
     }
 
-from paddleocr import PaddleOCR
-
-for logger_name in ("ppocr", "paddle"):
-    logging.getLogger(logger_name).setLevel(logging.ERROR)
-
 _reader = None
 
 MAX_IMAGE_SIDE = 1600
@@ -50,6 +45,11 @@ _OPS = {
 def _get_reader():
     global _reader
     if _reader is None:
+        from paddleocr import PaddleOCR
+
+        for logger_name in ("ppocr", "paddle"):
+            logging.getLogger(logger_name).setLevel(logging.ERROR)
+
         _reader = PaddleOCR(
             use_angle_cls=True,
             lang="en",

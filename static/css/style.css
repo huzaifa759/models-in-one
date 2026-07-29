@@ -369,6 +369,60 @@ body {
     cursor: wait;
 }
 
+.file-upload-box {
+    margin-bottom: 1.25rem;
+}
+
+.file-upload-box label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 0.35rem;
+}
+
+.file-upload-box .image-file-input {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.url-field-box {
+    margin: 1.25rem 0;
+}
+
+.url-field-box label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 0.35rem;
+}
+
+.url-field-box .image-url-input {
+    width: 100%;
+    max-width: 100%;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid #d5d5ce;
+    font-size: 0.95rem;
+    box-sizing: border-box;
+}
+
+.detection-list {
+    list-style: none;
+    padding: 0;
+    margin: 0.75rem 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.detection-badge {
+    display: inline-block;
+    padding: 0.25rem 0.6rem;
+    border: 2px solid;
+    border-radius: 4px;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
 @media (max-width: 768px) {
     .layout {
         flex-direction: column;

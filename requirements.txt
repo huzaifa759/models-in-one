@@ -17,3 +17,8 @@ beautifulsoup4
 cython
 fire
 python-docx
+ultralytics
+# Pin torch 2.8.x — newer torch builds fail on Windows with c10.dll / shm.dll errors
+torch==2.8.0
+torchvision==0.23.0
+requests

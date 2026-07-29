@@ -31,6 +31,12 @@
                         Image Processing
                     </a>
                 </li>
+                <li>
+                    <a href="{% url 'animal_detection:upload' %}"
+                       class="{% if request.resolver_match.app_name == 'animal_detection' %}active{% endif %}">
+                        Animal Detection
+                    </a>
+                </li>
             </ul>
         </aside>
 

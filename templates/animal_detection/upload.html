@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Animal Detection — models_in_one{% endblock %}
+
+{% block content %}
+<h1>Animal Detection</h1>
+<p class="subtitle">Upload a photo or paste an image URL to detect cats and dogs with shaped outlines (not bounding boxes).</p>
+
+<form class="upload-form image-upload-form animal-upload-form" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <ul class="errorlist">
+        {% for error in form.non_field_errors %}
+        <li>{{ error }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if form.image_file.errors %}
+    <ul class="errorlist">
+        {% for error in form.image_file.errors %}
+        <li>{{ error }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    <div class="file-upload-box">
+        <label for="{{ form.image_file.id_for_label }}">{{ form.image_file.label }}</label>
+        <input type="file"
+               name="image_file"
+               id="{{ form.image_file.id_for_label }}"
+               accept="image/*"
+               class="image-file-input">
+        <p class="help-text">{{ form.image_file.help_text }}</p>
+    </div>
+
+    <canvas id="compress-canvas" hidden></canvas>
+    <img id="shot-preview" class="shot-preview" alt="Selected preview" hidden>
+
+    <p id="file-selected-info" class="file-selected-info" hidden></p>
+
+    <div class="url-field-box">
+        <label for="{{ form.image_url.id_for_label }}">{{ form.image_url.label }}</label>
+        <input type="url"
+               name="image_url"
+               id="{{ form.image_url.id_for_label }}"
+               class="image-url-input"
+               placeholder="https://example.com/cat.jpg"
+               value="{{ form.image_url.value|default:'' }}">
+        <p class="help-text">{{ form.image_url.help_text }}</p>
+        {% if form.image_url.errors %}
+        <ul class="errorlist">
+            {% for error in form.image_url.errors %}
+            <li>{{ error }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </div>
+
+    <button type="submit" class="submit-btn" id="analyze-btn" disabled>Detect animals</button>
+</form>
+
+{% if upload_info %}
+<section class="info-box">
+    <h2>Input summary</h2>
+    {% if upload_info.source == "url" %}
+    <p><strong>Source:</strong> Image URL</p>
+    <p><strong>URL:</strong> <a href="{{ upload_info.filename }}" target="_blank" rel="noopener">{{ upload_info.filename }}</a></p>
+    {% else %}
+    <p><strong>Source:</strong> Upload</p>
+    <p><strong>Filename:</strong> {{ upload_info.filename }}</p>
+    <p><strong>Size:</strong> {{ upload_info.size_kb }} KB</p>
+    {% endif %}
+</section>
+{% endif %}
+
+{% if detection_results %}
+<section class="info-box">
+    <h2>Detection summary</h2>
+    <p><strong>Animals found:</strong> {{ detection_results.count }}</p>
+    <p><strong>Original size:</strong> {{ detection_results.image.original_width }} × {{ detection_results.image.original_height }} px</p>
+    {% if detection_results.detections %}
+    <ul class="detection-list">
+        {% for det in detection_results.detections %}
+        <li>
+            <span class="detection-badge" style="border-color: {{ det.stroke }}; color: {{ det.stroke }};">
+                {{ det.label|title }} — {{ det.confidence }}%
+            </span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="placeholder-text">No cats or dogs detected in this image.</p>
+    {% endif %}
+</section>
+
+<section class="chart-box overlay-box">
+    <h2>Detection overlay</h2>
+    <p class="results-note">Orange outline = cat. Blue outline = dog. Shapes follow the animal silhouette, not a rectangle. Low-confidence labels may be wrong on small or blurry images.</p>
+    <div class="overlay-stack">
+        <img src="{{ preview_data_url }}"
+             alt="Detection preview"
+             class="overlay-image"
+             loading="lazy"
+             decoding="async">
+        <svg class="overlay-svg"
+             viewBox="0 0 {{ detection_results.image.width }} {{ detection_results.image.height }}"
+             preserveAspectRatio="xMidYMid meet"
+             aria-hidden="true">
+            {% for det in detection_results.detections %}
+            <path d="{{ det.path_d }}"
+                  fill="{{ det.fill }}"
+                  stroke="{{ det.stroke }}"
+                  stroke-width="3"
+                  stroke-linejoin="round" />
+            <text x="{{ det.label_x }}"
+                  y="{{ det.label_y }}"
+                  fill="{{ det.stroke }}"
+                  font-size="14"
+                  font-weight="bold"
+                  text-anchor="start"
+                  dominant-baseline="{{ det.label_baseline }}"
+                  stroke="#fff"
+                  stroke-width="3"
+                  paint-order="stroke fill">{{ det.label }} {{ det.confidence }}%</text>
+            {% endfor %}
+        </svg>
+    </div>
+</section>
+{% else %}
+<section class="results-box">
+    <h2>Results</h2>
+    <p class="placeholder-text">Upload an image or paste a URL to detect cats and dogs here.</p>
+</section>
+{% endif %}
+
+<script src="{% static 'js/animal_detection.js' %}?v=2"></script>
+{% endblock %}

@@ -3,6 +3,9 @@
 import os
 import sys
 
+# Must load before PaddleOCR — Windows DLL conflict (torch shm.dll / c10.dll)
+import torch  # noqa: F401
+
 
 def main():
     """Run administrative tasks."""
