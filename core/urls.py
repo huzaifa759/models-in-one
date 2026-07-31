@@ -16,4 +16,6 @@ urlpatterns = [
     path("image/", include("image_processing.urls")),
     # Animal detection feature → /animals/
     path("animals/", include("animal_detection.urls")),
+    # Finger counting feature → /fingers/
+    path("fingers/", include("finger_detection.urls")),
 ]

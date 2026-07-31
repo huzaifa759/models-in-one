@@ -37,3 +37,4 @@ Thumbs.db
 
 # Trained model weights (keep locally; copy best.pt into animal_detection/weights/)
 animal_detection/weights/*.pt
+finger_detection/weights/*.pt

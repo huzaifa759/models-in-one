@@ -423,6 +423,66 @@ body {
     font-weight: 600;
 }
 
+/* ---- Finger counting (live) ---- */
+
+.live-stack {
+    position: relative;
+    width: 100%;
+    line-height: 0;
+    margin-bottom: 1rem;
+}
+
+.live-stack .live-video {
+    width: 100%;
+    height: auto;
+    display: block;
+    background: #111;
+    border: 1px solid #d5d5ce;
+}
+
+.live-stack .overlay-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.live-status {
+    color: #555;
+    font-size: 0.95rem;
+    margin: 0.75rem 0 1rem;
+}
+
+.finger-count-box {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.finger-count-total {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0.5rem 1.25rem;
+    background: #f0f4f0;
+    border: 1px solid #d5d5ce;
+}
+
+.finger-count-total #finger-total {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: #2c5f2d;
+    font-variant-numeric: tabular-nums;
+}
+
+.finger-count-label {
+    color: #555;
+    font-size: 1rem;
+}
+
 @media (max-width: 768px) {
     .layout {
         flex-direction: column;

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Finger Counting — models_in_one{% endblock %}
+
+{% block content %}
+<h1>Finger Counting</h1>
+<p class="subtitle">Show your hand to the camera — raised fingers are detected and counted live (0 to 5 per hand).</p>
+
+<section class="info-box live-panel"
+         id="finger-app"
+         data-detect-url="{% url 'finger_detection:detect' %}">
+    {% csrf_token %}
+
+    <div class="camera-actions">
+        <button type="button" class="camera-btn primary" id="btn-start">Start camera</button>
+        <button type="button" class="camera-btn" id="btn-stop" hidden>Stop camera</button>
+    </div>
+
+    <p class="live-status" id="live-status">Camera is off. Tap Start camera to begin live detection.</p>
+
+    <div class="live-stack" id="live-stack" hidden>
+        <video id="live-video" class="live-video" autoplay playsinline muted></video>
+        <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
+    </div>
+    <canvas id="capture-canvas" hidden></canvas>
+
+    <div class="finger-count-box" id="count-box" hidden>
+        <div class="finger-count-total">
+            <span id="finger-total">0</span>
+            <span class="finger-count-label">fingers</span>
+        </div>
+        <ul class="detection-list" id="hand-list"></ul>
+    </div>
+</section>
+
+<section class="results-box">
+    <h2>How it works</h2>
+    <p class="results-note">
+        Frames from your camera are sent to the server a few times per second, where a
+        YOLOv8 model (trained on the HaGRID hand-gesture dataset) detects each hand and
+        classifies how many fingers are raised. Boxes and counts are drawn back over the
+        live video. Nothing is stored — frames are processed in memory only.
+    </p>
+</section>
+
+<script src="{% static 'js/finger_detection.js' %}?v=1"></script>
+{% endblock %}

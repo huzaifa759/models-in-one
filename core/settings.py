@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     'revenue_prediction',
     'image_processing',
     'animal_detection',
+    'finger_detection',
 ]
 
 MIDDLEWARE = [

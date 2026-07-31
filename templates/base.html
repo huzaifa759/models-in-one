@@ -37,6 +37,12 @@
                         Animal Detection
                     </a>
                 </li>
+                <li>
+                    <a href="{% url 'finger_detection:upload' %}"
+                       class="{% if request.resolver_match.app_name == 'finger_detection' %}active{% endif %}">
+                        Finger Counting
+                    </a>
+                </li>
             </ul>
         </aside>
 
