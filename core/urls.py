@@ -12,4 +12,8 @@ urlpatterns = [
     path("", include("dashboard.urls")),
     # Revenue prediction feature → /revenue/
     path("revenue/", include("revenue_prediction.urls")),
+    # Image processing feature → /image/
+    path("image/", include("image_processing.urls")),
+    # Animal detection feature → /animals/
+    path("animals/", include("animal_detection.urls")),
 ]

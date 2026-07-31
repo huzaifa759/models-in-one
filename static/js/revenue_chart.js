@@ -6,11 +6,11 @@
     const chartData = JSON.parse(dataEl.textContent);
     const forecastStart = chartData.forecast_start;
 
-    // split regression line into history vs forecast for styling
-    const historicalFit = chartData.regression.map((value, index) =>
+    // split model line into history vs forecast for styling
+    const historicalFit = chartData.model_fit.map((value, index) =>
         index < forecastStart ? value : null
     );
-    const forecastLine = chartData.regression.map((value, index) =>
+    const forecastLine = chartData.model_fit.map((value, index) =>
         index >= forecastStart - 1 ? value : null
     );
 
@@ -28,7 +28,7 @@
                     pointRadius: 3,
                 },
                 {
-                    label: "Seasonal regression (fit)",
+                    label: "Prophet (fit)",
                     data: historicalFit,
                     borderColor: "#3d6b8e",
                     backgroundColor: "#3d6b8e",

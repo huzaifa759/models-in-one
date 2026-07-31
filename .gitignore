@@ -34,3 +34,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Trained model weights (keep locally; copy best.pt into animal_detection/weights/)
+animal_detection/weights/*.pt

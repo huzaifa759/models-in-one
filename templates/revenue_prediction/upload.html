@@ -5,7 +5,7 @@
 
 {% block content %}
 <h1>Revenue Prediction</h1>
-<p class="subtitle">Upload a CSV with <code>month</code> and <code>revenue $</code> columns to forecast the next 3 months using seasonal linear regression.</p>
+<p class="subtitle">Upload a CSV with <code>month</code> and <code>revenue $</code> columns to forecast the next 3 months using Prophet.</p>
 
 <form class="upload-form" method="post" enctype="multipart/form-data">
     {% csrf_token %}
@@ -35,7 +35,7 @@
     <h2>Predicted revenue</h2>
 
     {% if prediction_results %}
-    <p class="results-note">Uses month, quarter, and time trend to predict the next 3 months.</p>
+    <p class="results-note">Prophet learns trend + yearly seasonality (e.g. August spikes, January dips).</p>
 
     <table class="predictions-table">
         <thead>

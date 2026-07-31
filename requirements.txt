@@ -1,0 +1,24 @@
+django>=6.0
+pandas
+prophet
+scikit-learn
+pillow
+numpy<2
+opencv-python-headless==4.11.0.86
+paddlepaddle==2.6.2
+protobuf<=3.20.2
+paddleocr==2.9.1
+albumentations==1.4.10
+albucore==0.0.13
+imgaug
+lmdb
+python-Levenshtein
+beautifulsoup4
+cython
+fire
+python-docx
+ultralytics
+# Pin torch 2.8.x — newer torch builds fail on Windows with c10.dll / shm.dll errors
+torch==2.8.0
+torchvision==0.23.0
+requests
