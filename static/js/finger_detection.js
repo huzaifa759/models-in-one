@@ -32,6 +32,18 @@
         if (statusEl) statusEl.textContent = text;
     }
 
+    async function applyWidestZoom(stream) {
+        const track = stream.getVideoTracks()[0];
+        if (!track || !track.getCapabilities) return;
+        const caps = track.getCapabilities();
+        if (!caps.zoom) return;
+        try {
+            await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
+        } catch (e) {
+            /* device may reject zoom change */
+        }
+    }
+
     function stopCamera() {
         running = false;
         if (loopTimer) {
@@ -70,6 +82,8 @@
             setStatus("Could not open camera (" + (err && err.name) + "). Allow camera permission and try again.");
             return;
         }
+
+        await applyWidestZoom(mediaStream);
 
         video.srcObject = mediaStream;
         stack.hidden = false;
