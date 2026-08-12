@@ -483,6 +483,115 @@ body {
     font-size: 1rem;
 }
 
+/* ---- Theft detection (live) ---- */
+
+.live-stack .theft-alert-flash {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: rgba(200, 30, 30, 0.45);
+    opacity: 0;
+}
+
+.live-stack .theft-alert-flash--on {
+    animation: theft-flash 1s ease-out;
+}
+
+@keyframes theft-flash {
+    0% { opacity: 0.85; }
+    40% { opacity: 0.5; }
+    100% { opacity: 0; }
+}
+
+.theft-status-box {
+    margin-bottom: 1rem;
+}
+
+.theft-alert-log {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.theft-alert-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem;
+    border: 1px solid #d5d5ce;
+    background: #faf8f5;
+}
+
+.theft-alert-meta {
+    flex: 1;
+    font-weight: 600;
+    color: #8b1a1a;
+}
+
+.theft-alert-thumb {
+    width: 120px;
+    height: auto;
+    border: 1px solid #c0392b;
+    display: block;
+    cursor: pointer;
+}
+
+.theft-alert-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.5rem;
+}
+
+.theft-alert-preview-btn {
+    font-size: 0.85rem;
+    padding: 0.35rem 0.75rem;
+    min-height: auto;
+}
+
+.theft-preview-dialog {
+    border: 1px solid #d5d5ce;
+    padding: 0;
+    max-width: min(920px, 94vw);
+    width: 100%;
+    max-height: 90vh;
+    height: fit-content;
+    background: #faf8f5;
+    position: fixed;
+    inset: 0;
+    margin: auto;
+}
+
+.theft-preview-dialog::backdrop {
+    background: rgba(20, 20, 20, 0.55);
+}
+
+.theft-preview-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid #d5d5ce;
+    margin: 0;
+}
+
+.theft-preview-title {
+    font-weight: 600;
+}
+
+.theft-preview-image {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 80vh;
+    object-fit: contain;
+    background: #111;
+}
+
 @media (max-width: 768px) {
     .layout {
         flex-direction: column;

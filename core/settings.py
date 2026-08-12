@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     'image_processing',
     'animal_detection',
     'finger_detection',
+    'theft_detection',
 ]
 
 MIDDLEWARE = [

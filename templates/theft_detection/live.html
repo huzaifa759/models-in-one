@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Theft Detection — models_in_one{% endblock %}
+
+{% block content %}
+<h1>Theft Detection</h1>
+<p class="subtitle">Live webcam monitor — alerts when a hand touches an object and moves it.</p>
+
+<section class="info-box live-panel"
+         id="theft-app"
+         data-detect-url="{% url 'theft_detection:detect' %}">
+    {% csrf_token %}
+
+    <div class="camera-actions">
+        <button type="button" class="camera-btn primary" id="btn-start">Start camera</button>
+        <button type="button" class="camera-btn" id="btn-stop" hidden>Stop camera</button>
+    </div>
+
+    <p class="live-status" id="live-status">Camera is off. Tap Start camera to begin live detection.</p>
+
+    <div class="live-stack" id="live-stack" hidden>
+        <video id="live-video" class="live-video" autoplay playsinline muted></video>
+        <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
+        <div class="theft-alert-flash" id="alert-flash" hidden></div>
+    </div>
+    <canvas id="capture-canvas" hidden></canvas>
+
+    <div class="theft-status-box" id="status-box" hidden>
+        <ul class="detection-list" id="object-list"></ul>
+    </div>
+</section>
+
+<section class="results-box">
+    <h2>Alert log</h2>
+    <p class="results-note" id="alert-log-empty">No alerts yet. Touch an object and move it to trigger one.</p>
+    <ul class="theft-alert-log" id="alert-log"></ul>
+</section>
+
+<dialog class="theft-preview-dialog" id="preview-dialog">
+    <form method="dialog" class="theft-preview-header">
+        <span class="theft-preview-title">Alert snapshot</span>
+        <button type="submit" class="camera-btn" value="close">Close</button>
+    </form>
+    <img id="preview-image" class="theft-preview-image" alt="Alert snapshot preview">
+</dialog>
+
+<section class="results-box">
+    <h2>How it works</h2>
+    <p class="results-note">
+        Your browser finds hand landmarks with MediaPipe while frames are sent to the server
+        for YOLO object detection (COCO classes, excluding people). If a hand overlaps an
+        object and that object then moves with the hand, an alert fires (sound, red flash,
+        and a snapshot in the log). If the hand covers the object after it was seen, tracking
+        follows the hand (dashed “held” box) using a short memory of the last detection —
+        so a second pickup still works. Frames are processed in memory; snapshots exist only
+        in this page until you leave.
+    </p>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<script src="{% static 'js/theft_detection.js' %}?v=6"></script>
+{% endblock %}

@@ -22,3 +22,5 @@ ultralytics
 torch==2.8.0
 torchvision==0.23.0
 requests
+# Hand landmarks run in the browser (MediaPipe Hands CDN) — server mediapipe
+# conflicts with protobuf<=3.20.2 required by PaddleOCR.
