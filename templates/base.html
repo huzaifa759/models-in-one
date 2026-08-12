@@ -43,6 +43,12 @@
                         Finger Counting
                     </a>
                 </li>
+                <li>
+                    <a href="{% url 'theft_detection:upload' %}"
+                       class="{% if request.resolver_match.app_name == 'theft_detection' %}active{% endif %}">
+                        Theft Detection
+                    </a>
+                </li>
             </ul>
         </aside>
 

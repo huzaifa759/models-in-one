@@ -18,4 +18,6 @@ urlpatterns = [
     path("animals/", include("animal_detection.urls")),
     # Finger counting feature → /fingers/
     path("fingers/", include("finger_detection.urls")),
+    # Theft detection feature → /theft/
+    path("theft/", include("theft_detection.urls")),
 ]
